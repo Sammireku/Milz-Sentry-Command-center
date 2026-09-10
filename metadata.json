@@ -1,0 +1,10 @@
+{
+  "name": "Milz Sentry - Intelligence Command Center",
+  "description": "Real-time global intelligence and situational awareness platform featuring interactive multi-layer cartography, live USGS seismic feeds, NASA hazard anomalies, live traffic & surveillance webcams, Finnhub financial market briefings, News API wire feeds, aviation ADS-B radar, maritime AIS tracking, and intel sharing.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
