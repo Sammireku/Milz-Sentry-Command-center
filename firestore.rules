@@ -1,0 +1,236 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'mmzzdevs@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 64));
+    }
+
+    function isBoundedNumberList(arr, exactLen) {
+      return arr is list && (arr.size() == 0 || (arr.size() == exactLen && arr[0] is number));
+    }
+
+    // Entity Validators
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['email', 'role', 'invitedBy', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'role', 'invitedBy', 'active', 'createdAt', 'updatedAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.role in ['admin', 'analyst'] &&
+        isValidId(data.invitedBy) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'sensitiveConfirmed', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'sensitiveConfirmed', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        (!data.keys().hasAny(['displayName']) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        data.role in ['admin', 'analyst'] &&
+        data.sensitiveConfirmed is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWatchlist(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'domains', 'keywords', 'tickers', 'minSeverity', 'enabled', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'domains', 'keywords', 'tickers', 'bbox', 'minSeverity', 'telegramChatId', 'enabled', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isBoundedStringList(data.domains, 10) &&
+        isBoundedStringList(data.keywords, 20) &&
+        isBoundedStringList(data.tickers, 20) &&
+        (!data.keys().hasAny(['bbox']) || isBoundedNumberList(data.bbox, 4)) &&
+        data.minSeverity is number && data.minSeverity >= 0 && data.minSeverity <= 100 &&
+        (!data.keys().hasAny(['telegramChatId']) || (data.telegramChatId is string && data.telegramChatId.size() <= 64)) &&
+        data.enabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAlertRecord(data) {
+      return data.keys().hasAll(['ownerId', 'watchlistId', 'eventId', 'eventTitle', 'domain', 'severity', 'channel', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'watchlistId', 'eventId', 'eventTitle', 'domain', 'severity', 'channel', 'status', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.watchlistId) &&
+        data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 128 &&
+        data.eventTitle is string && data.eventTitle.size() >= 1 && data.eventTitle.size() <= 240 &&
+        data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 40 &&
+        data.severity is number && data.severity >= 0 && data.severity <= 100 &&
+        data.channel in ['telegram', 'webhook', 'in_app'] &&
+        data.status in ['sent', 'failed', 'skipped'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDailyBrief(data) {
+      return data.keys().hasAll(['ownerId', 'dateKey', 'title', 'summary', 'model', 'eventCount', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'dateKey', 'title', 'summary', 'model', 'eventCount', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 20 && data.dateKey.matches('^[0-9\\-]+$') &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 12000 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 80 &&
+        data.eventCount is number && data.eventCount >= 0 && data.eventCount <= 50000 &&
+        data.createdAt is timestamp;
+    }
+
+    // Startup Connectivity Check
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Admins Directory
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) &&
+        isValidAdminMarker(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Invite-Only Team Access Allowlist
+    match /invites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isAdmin() ||
+        (isVerified() && existing().email == request.auth.token.email)
+      );
+      allow list: if isAdmin() || (isVerified() && existing().email == request.auth.token.email);
+      allow create: if isAdmin() && isValidId(inviteId) &&
+        isValidInvite(incoming()) &&
+        incoming().invitedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(inviteId) &&
+        isValidInvite(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().invitedBy == existing().invitedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    // Analyst Profiles (PII Isolated to Owner or Admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isVerified() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        (incoming().role == 'analyst' || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'sensitiveConfirmed', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'sensitiveConfirmed', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // User Watchlists
+    match /watchlists/{watchlistId} {
+      allow get: if isValidId(watchlistId) && (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().ownerId == request.auth.uid);
+      allow create: if isValidId(watchlistId) &&
+        isVerified() &&
+        isValidWatchlist(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(watchlistId) &&
+        isVerified() &&
+        isValidWatchlist(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || existing().ownerId == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'domains', 'keywords', 'tickers', 'bbox', 'minSeverity', 'telegramChatId', 'enabled', 'updatedAt']);
+      allow delete: if isValidId(watchlistId) && (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
+    }
+
+    // Alert Delivery Audit Records
+    match /alerts/{alertId} {
+      allow get: if isValidId(alertId) && (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().ownerId == request.auth.uid);
+      allow create: if isValidId(alertId) &&
+        isVerified() &&
+        isValidAlertRecord(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        exists(/databases/$(database)/documents/watchlists/$(incoming().watchlistId)) &&
+        get(/databases/$(database)/documents/watchlists/$(incoming().watchlistId)).data.ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(alertId) && (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
+    }
+
+    // Daily Intelligence Briefs
+    match /briefs/{briefId} {
+      allow get: if isValidId(briefId) && (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().ownerId == request.auth.uid);
+      allow create: if isValidId(briefId) &&
+        isVerified() &&
+        isValidDailyBrief(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(briefId) && (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
+    }
+  }
+}

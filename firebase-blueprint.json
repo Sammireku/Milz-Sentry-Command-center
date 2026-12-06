@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "Admin Marker",
+      "description": "Explicit administrator privilege marker keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Invite": {
+      "title": "Team Invite",
+      "description": "Invite-only team access entry keyed by normalized email identifier.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["admin", "analyst"] },
+        "invitedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "invitedBy", "active", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private analyst preferences and session settings isolated by user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "analyst"] },
+        "sensitiveConfirmed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "sensitiveConfirmed", "createdAt", "updatedAt"]
+    },
+    "Watchlist": {
+      "title": "Intelligence Watchlist",
+      "description": "User-configured monitoring rules across domains, tickers, keywords, and map polygons.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "domains": { "type": "array", "description": "Bounded list of event domains (max 10)." },
+        "keywords": { "type": "array", "description": "Bounded list of keywords (max 20)." },
+        "tickers": { "type": "array", "description": "Bounded list of tickers (max 20)." },
+        "bbox": { "type": "array", "description": "Optional [west, south, east, north] bounding polygon." },
+        "minSeverity": { "type": "number" },
+        "telegramChatId": { "type": "string", "maxLength": 64 },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "domains", "keywords", "tickers", "minSeverity", "enabled", "createdAt", "updatedAt"]
+    },
+    "AlertRecord": {
+      "title": "Alert Delivery Record",
+      "description": "Audit log of triggered watchlist alerts per analyst.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "watchlistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventTitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "domain": { "type": "string", "maxLength": 40 },
+        "severity": { "type": "number" },
+        "channel": { "type": "string", "enum": ["telegram", "webhook", "in_app"] },
+        "status": { "type": "string", "enum": ["sent", "failed", "skipped"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "watchlistId", "eventId", "eventTitle", "domain", "severity", "channel", "status", "createdAt"]
+    },
+    "DailyBrief": {
+      "title": "Daily Intelligence Brief",
+      "description": "24-hour executive summary of high-severity events.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "model": { "type": "string", "maxLength": 80 },
+        "eventCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "dateKey", "title", "summary", "model", "eventCount", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role directory"
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Invite-only team access allowlist"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private analyst preferences and profile"
+    },
+    "/watchlists/{watchlistId}": {
+      "schema": { "$ref": "#/entities/Watchlist" },
+      "description": "User watchlists for automated alerting"
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/AlertRecord" },
+      "description": "Alert delivery log scoped to watchlist owner"
+    },
+    "/briefs/{briefId}": {
+      "schema": { "$ref": "#/entities/DailyBrief" },
+      "description": "Generated 24-hour intelligence briefs"
+    }
+  }
+}

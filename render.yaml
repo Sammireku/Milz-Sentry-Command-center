@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: milz-sentry-v2-web
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RUN_EMBEDDED_WORKERS
+        value: "false"
+      - key: SQLITE_PATH
+        value: /var/data/milz-sentry.db
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: INVITED_EMAILS
+        sync: false
+      - key: TEAM_DOMAIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+    disk:
+      name: milz-sentry-data
+      mountPath: /var/data
+      sizeGB: 2
+
+  - type: worker
+    name: milz-sentry-v2-worker
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build
+    startCommand: npm run worker
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SQLITE_PATH
+        value: /var/data/milz-sentry.db
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: NASA_FIRMS_API_KEY
+        sync: false
+      - key: VESSELAPI_API_KEY
+        sync: false
+      - key: GDELT_CLOUD_API_KEY
+        sync: false
+      - key: FRED_API_KEY
+        sync: false
+      - key: FINNHUB_API_KEY
+        sync: false
+      - key: HIBP_API_KEY
+        sync: false
+      - key: WEBCAM_API_KEY
+        sync: false
